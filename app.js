@@ -355,8 +355,8 @@ const note = t => $('#fstate').textContent = t;
 const memo = new Map(), BASIC = 'key,title,author_name,cover_i,first_publish_year,number_of_pages_median';
 async function ask(q, fields, signal) {
   const u = new URLSearchParams({ q, limit: 20, fields }); if (lang.value) u.set('lang', lang.value);
-  const res = await fetch('https://openlibrary.org/search.json?' + u, { signal });
-  if (!res.ok) throw Error(res.status);
+  const get = async () => { const r = await fetch('https://openlibrary.org/search.json?' + u, { signal }); if (!r.ok) throw Error(r.status); return r; };
+  const res = await get().catch(async e => { if (signal?.aborted || !navigator.onLine) throw e; await new Promise(f => setTimeout(f, 400)); return get(); }); // un corte suelto no debe parecer un fallo
   return ((await res.json()).docs || []).map(d => { const e = d.editions?.docs?.[0] || {}; return { key: WORK.test(d.key) ? d.key : '', t: String(e.title || d.title || '').slice(0, 200), a: (d.author_name || []).slice(0, 2).join(', ').slice(0, 150), y: +d.first_publish_year || '', p: +d.number_of_pages_median || '', k: Math.max(0, +(e.cover_i > 0 ? e.cover_i : d.cover_i) || 0) }; }).filter(h => h.t);
 }
 const pic = (k, s) => k ? `${OL}b/id/${k}-${s}.jpg` : '';
