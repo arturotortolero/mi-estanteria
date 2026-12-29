@@ -32,7 +32,8 @@ main h2{font-size:18px;margin:22px 0 0;line-height:1.2}
 .board{position:absolute;inset:auto 0 0;height:26px;background:linear-gradient(var(--w1) 0 12px,var(--w2) 12px);box-shadow:0 10px 18px -10px #0007}
 .scroll{position:relative;overflow:auto hidden;scrollbar-width:none;padding-bottom:18px}
 .row{display:flex;align-items:flex-end;gap:2px;width:max-content;min-width:100%;padding:34px max(20px,calc(50vw - 600px)) 0;perspective:1000px}
-.slot{--d:.55s;--e:cubic-bezier(.3,.9,.3,1);position:relative;flex:none;height:var(--h);width:var(--t);transform-style:preserve-3d;transition:width var(--d) var(--e),margin var(--d) var(--e)}
+.slot{--d:.65s;--e:cubic-bezier(.4,.05,.15,1);position:relative;flex:none;height:var(--h);width:var(--t);transform-style:preserve-3d}
+.far .bk{visibility:hidden}
 .slot:focus-visible{outline-offset:4px}
 .bk{position:absolute;inset:0;transform-style:preserve-3d;transform:translateZ(calc(var(--w)/-2));transition:transform var(--d) var(--e)}
 .covers .slot{width:var(--w);margin-right:12px}
@@ -49,7 +50,6 @@ main h2{font-size:18px;margin:22px 0 0;line-height:1.2}
 .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cv::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0004,#fff3 3%,#0002 6%,#0000 10%),linear-gradient(115deg,#fff2,#0000 45%);box-shadow:inset 0 0 0 .5px #0004}
 .ba{width:var(--w);height:var(--h);transform:translate(-50%,-50%) rotateY(-90deg) translateZ(calc(var(--t)/2));background:var(--c)}
-.to{width:var(--t);height:var(--w);transform:translate(-50%,-50%) rotateX(90deg) translateZ(calc(var(--h)/2));background:linear-gradient(90deg,var(--c) 8%,#e9e1d2 8% 92%,var(--c) 92%)}
 .empty{color:var(--mut);margin:0;padding-block:52px 40px;max-width:none}
 .empty+.scroll{display:none}
 .panel{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;padding-block:20px 6px;animation:in .35s}
@@ -114,5 +114,5 @@ form.pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px
 </form></dialog>
 <script src="libros.js?v=2"></script>
 <script src="sinopsis.js?v=2"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body></html>

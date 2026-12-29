@@ -22,14 +22,14 @@ function build(b) {
   el.setAttribute('aria-label', `${b.t}, ${b.a}`);
   el.setAttribute('aria-expanded', 'false');
   el.style.cssText = `--c:${b.c};--i:${b.i}`;
-  el.innerHTML = `<span class="bk"><span class="f ba"></span><span class="f to"></span><span class="f sp"><span>${esc(b.s)}</span><i>${esc(b.a.split(',')[0].split(' ').pop())}</i></span><span class="f cv"><b>${esc(b.t)}</b><span>${esc(b.a)}</span>${cover(b) ? `<img src="${esc(cover(b))}" alt="" decoding="async">` : ''}</span></span>`;
+  el.innerHTML = `<span class="bk"><span class="f ba"></span><span class="f sp"><span>${esc(b.s)}</span><i>${esc(b.a.split(',')[0].split(' ').pop())}</i></span><span class="f cv"><b>${esc(b.t)}</b><span>${esc(b.a)}</span>${cover(b) ? `<img src="${esc(cover(b))}" alt="" decoding="async">` : ''}</span></span>`;
   const im = $('img', el); if (im) im.onerror = () => im.remove(); // sin conexión queda la portada dibujada
   el.onclick = () => toggle(open === b ? null : b);
   if (open === b) { el.classList.add('on'); el.setAttribute('aria-expanded', 'true'); }
   old?.replaceWith(el);
   fit(b);
 }
-function size() { LIBROS.forEach(fit); }
+function size() { LIBROS.forEach(fit); same(); SHELVES.forEach(([k]) => eye(shelf(k))); }
 function fit(b) {
   const k = big.matches ? 1.3 : 1;
   {
@@ -47,6 +47,7 @@ function fit(b) {
 }
 const seen = b => !genre || b.g === genre;
 function place() {
+  same();
   for (const [k] of SHELVES) {
     const s = shelf(k), row = $('.row', s), list = LIBROS.filter(b => b.st === k).sort((a, b) => b.at - a.at || a.n - b.n);
     list.forEach((b, i) => { if (row.children[i] !== b.el) row.insertBefore(b.el, row.children[i] || null); b.el.hidden = !seen(b); b.el.style.display = seen(b) ? '' : 'none'; });
@@ -59,44 +60,66 @@ function place() {
 }
 // Un único punto de fuga por balda: sigue al scroll o, si hay un libro abierto, a ese libro.
 // Los libros más cercanos a él se pintan encima, para que ningún canto tape el lomo del vecino.
-function eye(s, k = 1) {
-  const c = $('.scroll', s), row = $('.row', s), mid = e => e.offsetLeft + e.offsetWidth / 2;
-  const to = open && row.contains(open.el) ? mid(open.el) : c.scrollLeft + c.clientWidth / 2;
-  const x = s.x = s.x === undefined ? to : s.x + (to - s.x) * k;
-  const z = [...row.children].map(e => e === open?.el ? 9999 : 5000 - Math.round(Math.abs(mid(e) - x)));
+let moving = 0;
+const same = () => SHELVES.forEach(([k]) => shelf(k).mids = null); // las posiciones guardadas ya no valen
+function eye(s) {
+  const c = $('.scroll', s), row = $('.row', s), w = c.clientWidth, at = c.scrollLeft + w / 2;
+  const mids = s.mids ||= [...row.children].map(e => [e, e.offsetLeft + e.offsetWidth / 2]);
+  const x = open && row.contains(open.el) ? mids.find(m => m[0] === open.el)?.[1] ?? at : at;
   row.style.perspectiveOrigin = `${x}px 35%`;
-  [...row.children].forEach((e, i) => e.style.zIndex = z[i]);
+  s.x = x;
+  if (!moving) stack(s);
+  for (const [e, mid] of mids) { const far = Math.abs(mid - at) > w * 1.5; if (!(far && moving)) e.classList.toggle('far', far); } // lo que queda lejos no se dibuja
 }
-let ride = 0, riding = false, hold = false;
-for (const [k] of SHELVES) {
-  const c = $('.scroll', shelf(k));
-  c.addEventListener('scroll', () => riding || eye(shelf(k)), { passive: true });
-  for (const e of ['pointerdown', 'wheel']) c.addEventListener(e, () => hold = true, { passive: true });
+// Orden de pintado según dónde se ve cada libro. A media animación (p < 1) usa la posición de ese instante,
+// para que nadie salte por delante o por detrás de su vecino.
+function stack(s, p = 1, shift = null) {
+  const x = s.x + (shift ? shift.eye * (1 - p) : 0);
+  s.mids.map(([e, mid]) => [e, e === open?.el && p > .08 ? -1 : Math.abs(mid + (shift?.at.get(e) || 0) * (1 - p) - x)])
+    .sort((a, b) => a[1] - b[1]).forEach(([e], i) => { if (+e.style.zIndex !== 999 - i) e.style.zIndex = 999 - i; });
 }
-function glide() {
-  cancelAnimationFrame(ride);
-  const t0 = performance.now(); riding = true; hold = false;
-  const go = now => {
-    const end = calm.matches || now - t0 > 900, k = end ? 1 : .16;
-    if (open && !hold) {
-      const c = open.el.closest('.scroll');
-      c.scrollLeft += (open.el.offsetLeft + open.el.offsetWidth / 2 - c.clientWidth / 2 - c.scrollLeft) * k;
-    }
-    for (const [n] of SHELVES) eye(shelf(n), k);
-    if (end) riding = false; else ride = requestAnimationFrame(go);
+for (const [k] of SHELVES) $('.scroll', shelf(k)).addEventListener('scroll', () => eye(shelf(k)), { passive: true });
+// Los libros se colocan de una vez en su sitio final y solo se anima la diferencia con transformaciones:
+// así el navegador no rehace la página en cada fotograma. Si se interrumpe, sigue desde donde se ve.
+const EASE = { duration: 650, easing: 'cubic-bezier(.4,.05,.15,1)' }; // lo mismo que --d y --e
+function flow(change) {
+  const look = () => SHELVES.map(([k]) => {
+    const row = $('.row', shelf(k)), left = row.getBoundingClientRect().left;
+    return { row, left, eye: left + parseFloat(getComputedStyle(row).perspectiveOrigin), at: new Map([...row.children].map(e => { const b = e.getBoundingClientRect(); return [e, b.left + b.width / 2]; })) };
+  });
+  const was = calm.matches ? [] : look();
+  clearTimeout(moving); moving = setTimeout(() => { moving = 0; SHELVES.forEach(([k]) => eye(shelf(k))); }, EASE.duration + 50);
+  change();
+  for (const { row, at } of was) for (const e of [row, ...at.keys()]) { e.flow?.cancel(); e.flow = null; }
+  same();
+  if (open) { const c = open.el.closest('.scroll'); c.scrollLeft = open.el.offsetLeft + open.el.offsetWidth / 2 - c.clientWidth / 2; }
+  for (const [k] of SHELVES) eye(shelf(k));
+  if (!was.length) { clearTimeout(moving); moving = 0; return SHELVES.forEach(([k]) => eye(shelf(k))); }
+  const near = x => x > -innerWidth * .5 && x < innerWidth * 1.5;
+  const runs = look().map((now, i) => {
+    const old = was[i], shift = { eye: old.eye - now.eye, at: new Map() }; let lead = null;
+    if (Math.abs(old.eye - now.eye) > 1) now.row.flow = now.row.animate({ perspectiveOrigin: [`${old.eye - now.left}px 35%`, `${now.eye - now.left}px 35%`] }, EASE);
+    for (const [e, x] of now.at) { const x0 = old.at.get(e), d = x0 - x; if (Math.abs(d) > .5 && (near(x) || near(x0))) { shift.at.set(e, d); lead = e.flow = e.animate({ transform: [`translateX(${d}px)`, 'none'] }, EASE); } }
+    return [shelf(SHELVES[i][0]), shift, lead];
+  });
+  const me = moving, tick = () => {
+    if (me !== moving) return;
+    for (const [s, shift, lead] of runs) if (s.mids) stack(s, lead?.effect.getComputedTiming().progress ?? 1, shift);
+    requestAnimationFrame(tick);
   };
-  ride = requestAnimationFrame(go);
+  tick();
 }
 
 // ---- ficha
 function toggle(b) {
   flush();
-  if (open) { open.el.classList.remove('on'); open.el.setAttribute('aria-expanded', 'false'); }
+  flow(() => {
+    if (open) { open.el.classList.remove('on'); open.el.setAttribute('aria-expanded', 'false'); }
+    open = b;
+    if (b) { b.el.classList.add('on'); b.el.setAttribute('aria-expanded', 'true'); }
+  });
   $('.panel')?.remove();
-  open = b;
-  glide();
   if (!b) return;
-  b.el.classList.add('on'); b.el.setAttribute('aria-expanded', 'true');
   const p = document.createElement('div');
   p.className = 'panel';
   p.innerHTML = `<hgroup><h3>${esc(b.t)}</h3><p>${esc(b.a)}</p><p>${esc(b.g)}${b.fechas ? ` · Leído ${esc(b.fechas)}` : ''}</p></hgroup><button class="x" aria-label="Cerrar">×</button>
@@ -535,8 +558,7 @@ $('#chips').onclick = e => {
 };
 $('#view').onclick = e => {
   const t = e.target.closest('button'); if (!t) return;
-  press('#view', t); $('#main').className = t.dataset.v; try { localStorage.vista = t.dataset.v; } catch {}
-  glide();
+  press('#view', t); flow(() => $('#main').className = t.dataset.v); try { localStorage.vista = t.dataset.v; } catch {}
 };
 function press(s, t) { document.querySelectorAll(s + ' button').forEach(b => b.setAttribute('aria-pressed', b === t)); }
 addEventListener('keydown', e => {
@@ -547,7 +569,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('pagehide', flush);
 big.addEventListener('change', () => { size(); place(); });
-addEventListener('resize', () => SHELVES.forEach(([k]) => eye(shelf(k))));
+addEventListener('resize', () => { same(); SHELVES.forEach(([k]) => eye(shelf(k))); });
 try { if (localStorage.vista) $('#view [data-v=covers]').click(); } catch {}
 LIBROS.forEach(build); place(); document.fonts?.ready.then(size);
 Promise.all(['500 12px Oswald', '600 12px Lora', '700 12px Archivo'].map(f => document.fonts.load(f))).then(size, () => {});
