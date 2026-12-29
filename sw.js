@@ -1,6 +1,6 @@
 // Red primero, para recibir las novedades; sin conexión, la última copia guardada.
 const CACHE = 'estanteria-1';
-self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'app.js', 'libros.js', 'manifest.webmanifest']))); });
+self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'app.js?v=2', 'libros.js?v=2', 'sinopsis.js?v=2', 'manifest.webmanifest']))); });
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url), own = u.origin === location.origin, font = /^fonts\.(googleapis|gstatic)\.com$/.test(u.host);

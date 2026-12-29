@@ -3,6 +3,7 @@
 Estantería personal de libros en 3D, sin servidor ni compilación. Los cambios se guardan en el navegador (`localStorage`).
 
 - `libros.js`: los libros iniciales.
+- `sinopsis.js`: las sinopsis de esos libros.
 - `app.js`: estanterías, ficha, buscador (Open Library), plan y hábito de lectura, y copia de seguridad.
 - `sw.js`: uso sin conexión.
 

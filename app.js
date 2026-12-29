@@ -101,6 +101,7 @@ function toggle(b) {
   p.className = 'panel';
   p.innerHTML = `<hgroup><h3>${esc(b.t)}</h3><p>${esc(b.a)}</p><p>${esc(b.g)}${b.fechas ? ` · Leído ${esc(b.fechas)}` : ''}</p></hgroup><button class="x" aria-label="Cerrar">×</button>
 <div class="seg st">${SHELVES.map(([k, t]) => `<button data-k="${k}">${t.replace('Leídos', 'Leído')}</button>`).join('')}</div>
+<div class="syn"></div>
 <div class="plan"></div>
 <div class="stars" role="group" aria-label="Tu valoración">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" aria-label="${n} de 5">★</button>`).join('')}</div>
 <textarea id="nota" aria-label="Notas" placeholder="Notas sobre el libro" maxlength="5000"></textarea>${b.own ? '<div class="own"><button data-o="edit">Editar</button><button data-o="del">Eliminar</button></div>' : ''}`;
@@ -122,9 +123,29 @@ function paint() {
   const p = $('.panel'); if (!p) return;
   p.querySelectorAll('.st button').forEach(e => { e.setAttribute('aria-pressed', e.dataset.k === open.st); e.disabled = !ready; });
   p.querySelectorAll('.stars button').forEach(e => { e.className = +e.dataset.n <= open.r5 ? 'y' : ''; e.textContent = e.className ? '★' : '☆'; e.setAttribute('aria-pressed', +e.dataset.n === open.r5); e.disabled = !ready; });
-  planUI();
+  synUI(); planUI();
   const t = $('textarea', p); t.disabled = !ready;
   if (document.activeElement !== t) t.value = open.note;
+}
+
+// ---- sinopsis: la escrita o encontrada para el libro o, si no, la de sinopsis.js
+let seeking = null;
+function synUI(msg = '') {
+  const box = $('.panel .syn'), b = open; if (!box || !b) return;
+  const s = b.sin || SINOPSIS[b.id];
+  if (s) { box.innerHTML = '<p class="sin"></p>'; $('p', box).textContent = s; return; }
+  const wait = seeking === b;
+  box.innerHTML = `<button class="alt" ${ready && !wait ? '' : 'disabled'}>${wait ? 'Buscando sinopsis…' : 'Buscar sinopsis'}</button><p role="status">${esc(msg)}</p>`;
+  $('button', box).onclick = async () => {
+    seeking = b; synUI(); let out = 'Open Library no tiene sinopsis de este libro.';
+    try {
+      const t = plain(b.t), list = await ask(`${b.t} ${b.a}`, BASIC + ',editions,editions.title', AbortSignal.timeout?.(20000));
+      const h = list.find(x => x.key && plain(x.t) === t) || list.find(x => x.key && (plain(x.t).startsWith(t) || t.startsWith(plain(x.t)))); // nunca la de otro libro
+      const sin = h && (await work(h.key)).sin;
+      if (sin && LIBROS.includes(b)) { b.sin = sin; save(b); }
+    } catch { out = navigator.onLine ? 'Open Library no responde. Inténtalo de nuevo.' : 'No hay conexión.'; }
+    seeking = null; if (open === b) synUI(out);
+  };
 }
 
 // ---- guardado en este dispositivo
@@ -133,7 +154,7 @@ const say = t => $('#save').textContent = t;
 const queue = {};
 function flush() { clearTimeout(timer); if (dirty) { const b = dirty; dirty = null; save(b); } }
 const META = ['t', 'a', 'g', 'p', 'r', 'c', 'i', 'f', 'img', 'n'];
-const pack = b => ({ st: b.st, r5: b.r5, note: b.note, at: b.at, ...(b.tot && { tot: b.tot, pg: b.pg, fin: b.fin }), ...(b.own && Object.fromEntries(META.map(k => [k, b[k]]))) });
+const pack = b => ({ st: b.st, r5: b.r5, note: b.note, at: b.at, ...(b.tot && { tot: b.tot, pg: b.pg, fin: b.fin }), ...(b.sin && { sin: b.sin }), ...(b.own && Object.fromEntries(META.map(k => [k, b[k]]))) });
 function save(b) {
   const v = pack(b);
   queue[b.id] = (queue[b.id] || Promise.resolve()).then(() => store.put(b.id, v)).then(() => say(store.label), () => say('No se ha podido guardar el último cambio. Puede que no quede espacio en el dispositivo.'));
@@ -149,7 +170,7 @@ function apply(id, v) {
     if (changed) build(b);
   }
   if (SHELVES.some(s => s[0] === v.st)) b.st = v.st;
-  b.r5 = +v.r5 || 0; b.note = String(v.note ?? ''); b.at = +v.at || 0;
+  b.r5 = +v.r5 || 0; b.note = String(v.note ?? ''); b.sin = String(v.sin ?? '').slice(0, 1500); b.at = +v.at || 0;
   b.tot = Math.max(0, +v.tot || 0); b.pg = Math.min(b.tot, Math.max(0, +v.pg || 0)); b.fin = DAY.test(v.fin) ? v.fin : '';
 }
 const hex = (c, d) => /^#[0-9a-f]{6}$/i.test(c) ? c : d;
@@ -329,45 +350,104 @@ function guess(sub = []) {
 const plain = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const mine = t => LIBROS.find(b => plain(b.t) === plain(t));
 const note = t => $('#fstate').textContent = t;
+// Open Library tarda varios segundos en dar el título y la portada de cada edición. Por eso se piden dos
+// listas a la vez: la rápida se enseña en cuanto llega y la completa corrige sus títulos y portadas.
+const memo = new Map(), BASIC = 'key,title,author_name,cover_i,first_publish_year,number_of_pages_median';
+async function ask(q, fields, signal) {
+  const u = new URLSearchParams({ q, limit: 20, fields }); if (lang.value) u.set('lang', lang.value);
+  const res = await fetch('https://openlibrary.org/search.json?' + u, { signal });
+  if (!res.ok) throw Error(res.status);
+  return ((await res.json()).docs || []).map(d => { const e = d.editions?.docs?.[0] || {}; return { key: WORK.test(d.key) ? d.key : '', t: String(e.title || d.title || '').slice(0, 200), a: (d.author_name || []).slice(0, 2).join(', ').slice(0, 150), y: +d.first_publish_year || '', p: +d.number_of_pages_median || '', k: Math.max(0, +(e.cover_i > 0 ? e.cover_i : d.cover_i) || 0) }; }).filter(h => h.t);
+}
+const pic = (k, s) => k ? `${OL}b/id/${k}-${s}.jpg` : '';
+const row = h => { const m = mine(h.t); return `<span class="th">${h.k ? `<img src="${pic(h.k, 'M')}" alt="">` : ''}</span><span><b>${esc(h.t)}</b><span>${esc([h.a, h.y].filter(Boolean).join(' · '))}</span>${m ? `<em>Ya está en «${SHELVES.find(s => s[0] === m.st)[1]}»</em>` : ''}</span>`; };
+const fill = (btn, h) => { btn.innerHTML = row(h); const im = $('img', btn); if (im) im.onerror = () => im.remove(); };
+function show(list) {
+  hits = list;
+  found.innerHTML = hits.map((h, i) => `<li><button type="button" data-h="${i}"></button></li>`).join('');
+  found.querySelectorAll('button').forEach((e, i) => fill(e, hits[i]));
+  if (hits.length) note('');
+}
+// Cambia lo que ha mejorado sin mover la lista, y también el libro que ya se esté añadiendo.
+function refine(list) {
+  hits.forEach((h, i) => {
+    const x = h.key && list.find(l => l.key === h.key); if (!x || x.t === h.t && x.k === h.k) return;
+    const old = { ...h }; Object.assign(h, { t: x.t, k: x.k });
+    fill(found.children[i].firstChild, h);
+    if (draft?.hit !== h) return;
+    if (field('ft').value === old.t) field('ft').value = h.t;
+    if (h.k !== old.k && draft.img === pic(old.k, 'L')) { draft.img = pic(h.k, 'L'); tint(draft); }
+    preview();
+  });
+}
 function lookup() {
   clearTimeout(search); asking?.abort(); asking = null;
-  const q = Q.value.trim();
-  if (q.length < 3) { hits = []; found.replaceChildren(); return note(''); }
-  note('Buscando…');
+  const text = Q.value.trim();
+  if (text.length < 3) { show([]); return note(''); }
+  const isbn = text.replace(/[\s-]/g, ''), q = /^(97[89])?\d{9}[\dXx]$/.test(isbn) ? 'isbn:' + isbn : text, id = lang.value + '|' + plain(q);
+  if (memo.has(id)) { show(memo.get(id)); return note(''); }
+  note('Buscando…'); // mientras tanto sigue a la vista la lista anterior
   search = setTimeout(async () => {
     const me = asking = new AbortController(), late = setTimeout(() => me.abort('late'), 20000);
-    const isbn = q.replace(/[\s-]/g, '');
-    const u = new URLSearchParams({ q: /^(97[89])?\d{9}[\dXx]$/.test(isbn) ? 'isbn:' + isbn : q, limit: 20, fields: 'key,title,author_name,cover_i,first_publish_year,number_of_pages_median,subject,editions,editions.title,editions.cover_i' });
-    if (lang.value) u.set('lang', lang.value);
-    try {
-      const res = await fetch('https://openlibrary.org/search.json?' + u, { signal: me.signal });
-      if (!res.ok) throw Error(res.status);
-      const { docs = [] } = await res.json();
-      if (me !== asking) return;
-      hits = docs.map(d => { const e = d.editions?.docs?.[0] || {}; return { t: String(e.title || d.title || '').slice(0, 200), a: (d.author_name || []).slice(0, 2).join(', ').slice(0, 150), y: +d.first_publish_year || '', p: +d.number_of_pages_median || '', k: +(e.cover_i > 0 ? e.cover_i : d.cover_i) || 0, g: guess(d.subject) }; }).filter(h => h.t);
-      found.innerHTML = hits.map((h, i) => { const m = mine(h.t); return `<li><button type="button" data-h="${i}"><span class="th">${h.k > 0 ? `<img src="${OL}b/id/${h.k}-M.jpg" alt="" loading="lazy">` : ''}</span><span><b>${esc(h.t)}</b><span>${esc([h.a, h.y].filter(Boolean).join(' · '))}</span>${m ? `<em>Ya está en «${SHELVES.find(s => s[0] === m.st)[1]}»</em>` : ''}</span></button></li>`; }).join('');
-      found.querySelectorAll('img').forEach(im => im.onerror = () => im.remove());
-      note(hits.length ? '' : 'Sin resultados. Prueba con menos palabras o añádelo a mano.');
-    } catch {
-      if (me !== asking) return;
-      hits = []; found.replaceChildren();
-      note(navigator.onLine ? 'Open Library no responde. Inténtalo de nuevo o añádelo a mano.' : 'No hay conexión. Puedes añadirlo a mano.');
-    } finally { clearTimeout(late); }
-  }, 400);
+    let shown = false;
+    const quick = ask(q, BASIC, me.signal).then(l => { if (me === asking && !shown && l.length) { shown = true; show(l); } return l; });
+    const full = ask(q, BASIC + ',editions,editions.title,editions.cover_i', me.signal).then(l => { if (me === asking) { if (shown) refine(l); else if (l.length) { shown = true; show(l); } } return l; });
+    const [a, b] = await Promise.allSettled([quick, full]);
+    clearTimeout(late);
+    if (me !== asking) return;
+    if (shown) { if (b.value) { memo.set(id, hits); if (memo.size > 30) memo.delete(memo.keys().next().value); } return; }
+    show([]);
+    note(a.value || b.value ? 'Sin resultados. Prueba con menos palabras o añádelo a mano.' : navigator.onLine ? 'Open Library no responde. Inténtalo de nuevo o añádelo a mano.' : 'No hay conexión. Puedes añadirlo a mano.');
+  }, 300);
+}
+// ficha de la obra: sinopsis (a menudo en inglés) y temas, que deciden el género
+const WORK = /^\/works\/OL\d+W$/;
+async function work(key) {
+  const get = async () => { const r = await fetch(`https://openlibrary.org${key}.json`, { signal: AbortSignal.timeout?.(12000) }); if (!r.ok) throw Error(r.status); return r.json(); };
+  const d = await get().catch(get);
+  return { sin: brief(d.description?.value ?? d.description), g: Array.isArray(d.subjects) ? guess(d.subjects) : '' };
+}
+function brief(x) {
+  let s = typeof x === 'string' ? x : '';
+  s = s.replace(/\r/g, '').split(/\n\s*(?:-{3,}|\*{3,}|_{3,})|\(?\[source\]|\(source:/i)[0].replace(/^\s*\[\d+\]:.*$/gm, '').replace(/\[([^\]]+)\](?:\([^)]*\)|\[\d+\])/g, '$1').replace(/[*_]{2,}/g, '').replace(/\s+/g, ' ').trim();
+  if (s.length <= 450) return s;
+  const cut = s.slice(0, 450), end = Math.max(...['. ', '! ', '? ', '." ', '.” '].map(e => cut.lastIndexOf(e) < 0 ? -1 : cut.lastIndexOf(e) + e.length - 1));
+  return end > 150 ? cut.slice(0, end) : cut.slice(0, cut.lastIndexOf(' ')) + '…';
+}
+const saved = d => d.id && LIBROS.find(b => b.id === d.id);
+async function tint(d) { // colores y proporción a partir de la portada pequeña, que llega antes
+  const src = d.img, c = d.c;
+  try {
+    const { r, c: c2, i } = await readCover(src.replace('-L.jpg', '-M.jpg')), x = { r, c: c2, i };
+    if (d === draft) { if (d.img !== src || d.c !== c) return; Object.assign(d, x); field('fc').value = x.c; return preview(); }
+    const b = saved(d); if (b && b.img === src && b.c === c) { Object.assign(b, x); build(b); place(); save(b); }
+  } catch { /* se queda el color por defecto */ }
+}
+async function enrich(d) {
+  try {
+    const { sin, g } = await work(d.hit.key);
+    if (d === draft) {
+      if (sin && !field('fsin').value) field('fsin').value = sin;
+      if (g && field('fg').value === d.g0) { if (![...field('fg').options].some(o => o.value === g)) field('fg').prepend(new Option(g, g)); field('fg').value = g; }
+      return preview();
+    }
+    const b = saved(d); if (b && sin && !b.sin) { b.sin = sin; save(b); if (open === b) synUI(); }
+  } catch { /* se puede escribir a mano o buscar luego desde la ficha */ }
 }
 Q.oninput = lookup;
 lang.onchange = () => { try { localStorage.idioma = lang.value; } catch {} lookup(); };
 $('#find').onsubmit = e => { e.preventDefault(); Q.blur(); };
-found.onclick = async e => {
+found.onclick = e => {
   const h = hits[e.target.closest('button')?.dataset.h]; if (!h) return;
-  const d = { ...blank(), t: h.t, a: h.a, g: h.g, p: h.p, img: h.k > 0 ? `${OL}b/id/${h.k}-L.jpg` : '' };
+  const d = { ...blank(), t: h.t, a: h.a, g: 'Novela', g0: 'Novela', p: h.p, img: pic(h.k, 'L'), hit: h };
   d.c = ['#2f4a7d', '#8c2f39', '#2d5d50', '#5b3a6e', '#a65a1f'][h.t.length % 5];
   form(null, d);
-  if (!d.img) return;
-  const c = d.c;
-  try { const x = await readCover(d.img); if (d !== draft || draft.img !== x.img || draft.c !== c) return; Object.assign(draft, x); field('fc').value = x.c; preview(); } catch { /* se queda el color por defecto */ }
+  if (d.img) tint(d);
+  if (h.key) enrich(d);
 };
-function showFind() { draft = editing = null; F.hidden = true; $('#find').hidden = false; dlg.setAttribute('aria-labelledby', 'qtitle'); if (!dlg.open) dlg.showModal(); Q.focus(); }
+// abre las conexiones mientras se escribe, para no esperarlas al buscar
+const warm = () => { for (const [h, cors] of [['https://openlibrary.org', 1], [OL, 0], [OL, 1]]) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; if (cors) l.crossOrigin = ''; document.head.append(l); setTimeout(() => l.remove(), 10000); } };
+function showFind() { draft = editing = null; F.hidden = true; $('#find').hidden = false; dlg.setAttribute('aria-labelledby', 'qtitle'); if (!dlg.open) dlg.showModal(); Q.focus(); warm(); }
 $('#byhand').onclick = () => form(null, { ...blank(), t: /^[\d\s-]+$/.test(Q.value) ? '' : Q.value.trim() });
 
 function form(b, d) {
@@ -377,7 +457,7 @@ function form(b, d) {
   $('#cancel').textContent = b ? 'Cancelar' : 'Atrás';
   $('#ftitle').textContent = b ? 'Editar libro' : 'Añadir libro';
   field('fg').innerHTML = [...new Set([...genres().map(g => g[0]), draft.g])].map(g => `<option>${esc(g)}</option>`).join('') + '<option value="+">Nuevo género…</option>';
-  for (const k of ['t', 'a', 'g', 'p', 'st', 'c']) field('f' + k).value = draft[k];
+  for (const k of ['t', 'a', 'g', 'p', 'st', 'c', 'sin']) field('f' + k).value = draft[k] ?? '';
   field('fnew').value = draft.gnew || ''; if (draft.gnew !== undefined) field('fg').value = '+';
   field('fimg').value = ''; $('#ferr').textContent = '';
   if (!dlg.open) dlg.showModal();
@@ -386,7 +466,7 @@ function form(b, d) {
 function preview() {
   const nuevo = field('fg').value === '+';
   $('#newg').hidden = !nuevo; field('fnew').required = nuevo;
-  Object.assign(draft, { t: field('ft').value, a: field('fa').value, g: nuevo ? field('fnew').value : field('fg').value, p: field('fp').value, st: field('fst').value, gnew: nuevo ? field('fnew').value : undefined });
+  Object.assign(draft, { t: field('ft').value, a: field('fa').value, g: nuevo ? field('fnew').value : field('fg').value, p: field('fp').value, st: field('fst').value, sin: field('fsin').value, gnew: nuevo ? field('fnew').value : undefined });
   const v = { ...draft, t: draft.t || 'Título', a: draft.a || 'Autor', p: +draft.p || 300, n: draft.n || 7, id: '' };
   v.s = v.t; build(v); v.el.classList.add('on'); v.el.tabIndex = -1; v.el.onclick = null; v.el.setAttribute('aria-hidden', 'true');
   $('#pv').replaceChildren(v.el);
@@ -419,10 +499,10 @@ F.onsubmit = async e => {
   busy = true; $('#ok').disabled = $('#cancel').disabled = true; $('#ok').textContent = 'Guardando…'; $('#ferr').textContent = '';
   const b = editing, id = b?.id || 'mio-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), moved = !b || b.st !== draft.st;
   try {
-    const v = { ...(b && pack(b)), st: draft.st, r5: b?.r5 || 0, note: b?.note || '', at: moved ? Date.now() : b.at, t, a: clean('a'), g, p: Math.max(1, Math.min(1500, +draft.p || 300)), r: draft.r, c: draft.c, i: draft.i, f: draft.f, img: draft.img, n: draft.n || 1 + Math.random() * 999 | 0 };
+    const v = { ...(b && pack(b)), st: draft.st, r5: b?.r5 || 0, note: b?.note || '', at: moved ? Date.now() : b.at, t, a: clean('a'), g, p: Math.max(1, Math.min(1500, +draft.p || 300)), r: draft.r, c: draft.c, i: draft.i, f: draft.f, img: draft.img, sin: clean('sin'), n: draft.n || 1 + Math.random() * 999 | 0 }, d = draft;
     if (b) await queue[id];
     await store.put(id, v);
-    apply(id, v); say(store.label);
+    apply(id, v); d.id = id; say(store.label);
     dlg.close();
     if (genre && genre !== g) genre = '';
     const nb = LIBROS.find(x => x.id === id);

@@ -56,14 +56,16 @@ main h2{font-size:18px;margin:22px 0 0;line-height:1.2}
 .panel>*{grid-column:1/-1}
 .panel hgroup{grid-column:1}.panel .x{grid-column:2;grid-row:1;height:44px;font-size:28px;line-height:1}
 .panel h3{margin:0;font-size:22px;line-height:1.15;letter-spacing:-.01em}.panel p{margin:3px 0 0;color:var(--mut);font-size:15px}
+.panel p.sin{color:var(--ink);margin:0;font-size:16px;line-height:1.5;max-width:65ch;white-space:pre-line}.syn:empty{display:none}
 .stars{display:flex;margin-left:-8px}.stars button{width:44px;height:44px;font-size:27px;line-height:1;color:var(--mut)}.stars .y{color:var(--acc)}
 textarea{width:100%;min-height:84px;padding:12px;border:0;border-radius:12px;background:var(--soft);resize:vertical;display:block}
-@media(min-width:760px){.panel{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 44px}.panel>*{grid-column:1}.panel .x{grid-column:3}.panel textarea{grid-column:2;grid-row:1/6;height:100%}}
+@media(min-width:760px){.panel{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 44px}.panel>*{grid-column:1}.panel .x{grid-column:3}.panel textarea{grid-column:2;grid-row:1/7;height:100%}}
 #add{position:fixed;z-index:5;right:max(20px,calc(50vw - 600px));bottom:calc(20px + env(safe-area-inset-bottom));min-height:52px;padding:0 22px 0 18px;border-radius:26px;background:var(--acc);color:light-dark(#fff,#1c0d08);font-weight:600;box-shadow:0 6px 18px #0005}#add:disabled{opacity:.5}body:has(.panel) #add{display:none}
 .own{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.own span{flex:1 1 200px}.own button,.alt{min-height:44px;padding:0 16px;border-radius:12px;background:var(--soft);font-weight:500}.own .bad{background:var(--acc);color:light-dark(#fff,#1c0d08)}
 dialog{width:min(560px,100%);max-width:none;max-height:100%;margin:auto;padding:0;border:0;border-radius:20px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0008}dialog::backdrop{background:#0009}
 dialog form{padding-bottom:calc(20px + env(safe-area-inset-bottom))!important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;padding:20px}form h2{margin:0;font-size:22px;line-height:1.2}form h2,form .w{grid-column:1/-1}
 form label{display:grid;gap:4px;font-size:14px;font-weight:500;align-content:start}form input,form select{font:inherit;font-size:16px;color:inherit;width:100%;height:46px;padding:0 12px;border:0;border-radius:12px;background:var(--soft)}form input[type=color]{padding:6px}
+form textarea{font-size:16px;font-weight:400}
 #pv{display:flex;justify-content:center;perspective:1000px;padding:6px 0 0;pointer-events:none}
 .pic{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}.pic label{position:relative;display:flex;align-items:center;font-size:16px;cursor:pointer}.pic input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}.pic label:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 .hint{margin:0;font-size:14px;color:var(--mut)}#dup:empty,#ferr:empty{display:none}#ferr{color:var(--acc);font-weight:500}
@@ -86,7 +88,7 @@ form.pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px
 <header><h1>Mi estantería</h1><div class="seg" id="view"><button data-v="" aria-pressed="true">Lomos</button><button data-v="covers" aria-pressed="false">Portadas</button></div></header>
 <nav class="chips" id="chips" aria-label="Género"></nav>
 <main id="main"></main>
-<footer><p id="save" role="status"></p><button id="export">Exportar copia</button><label>Importar copia<input type="file" id="import" accept=".json,application/json"></label><p>Datos y portadas del buscador: <a href="https://openlibrary.org">Open Library</a></p></footer>
+<footer><p id="save" role="status"></p><button id="export">Exportar copia</button><label>Importar copia<input type="file" id="import" accept=".json,application/json"></label><p>Datos, sinopsis y portadas del buscador: <a href="https://openlibrary.org">Open Library</a></p></footer>
 <button id="add" disabled>+ Añadir libro</button>
 <dialog id="dlg" aria-labelledby="qtitle">
 <form id="find" autocomplete="off"><h2 id="qtitle">Añadir libro</h2>
@@ -106,9 +108,11 @@ form.pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px
 <label class="w" id="newg" hidden>Nombre del género<input id="fnew" name="fnew" maxlength="30"></label>
 <label>Páginas (opcional)<input id="fp" name="fp" type="number" inputmode="numeric" min="1" max="5000"></label>
 <label>Color del lomo<input id="fc" name="fc" type="color"></label>
+<label class="w">Sinopsis (opcional)<textarea id="fsin" name="fsin" maxlength="1500"></textarea></label>
 <p class="w hint" id="ferr" role="alert"></p>
 <div class="w act"><button type="button" class="alt" id="cancel">Cancelar</button><button id="ok">Guardar</button></div>
 </form></dialog>
-<script src="libros.js"></script>
-<script src="app.js"></script>
+<script src="libros.js?v=2"></script>
+<script src="sinopsis.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body></html>
