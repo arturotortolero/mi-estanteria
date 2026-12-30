@@ -1,4 +1,4 @@
-// id | título | título en el lomo | autor | género | páginas aproximadas (solo para el grosor) | proporción portada | color lomo | color texto | letra | estado | nota | fechas
+// id | título | título en el lomo | autor | género | páginas aproximadas (solo para el grosor) | proporción portada | color lomo | color texto | letra | estado | nota | inicio/fin
 // Las páginas son estimaciones: solo deciden lo grueso que se ve el libro.
 // Quien no tiene portada en /covers lleva "-" delante del id.
 const LIBROS = `
@@ -34,18 +34,18 @@ beforeiforget|Before I Forget||Tory Henwood Hoen|Novela|300|.661|#fdfbdc|#c92fc4
 notquite|Not Quite Dead Yet||Holly Jackson|Misterio|390|.661|#1d1a5c|#ffffff|c|leer
 blink|Blink: The Power of Thinking Without Thinking|Blink|Malcolm Gladwell|No ficción|290|.649|#fbfdff|#3f86c4|s|leer
 -silentpatient|The Silent Patient||Alex Michaelides|Misterio|330|.655|#e9dcc6|#8e1d1d|s|leer
-midnight|The Midnight Library||Matt Haig|Fantasía|300|.661|#1b233a|#f3dc7c|s|leido|4|11 ago – 15 ago 2026
-piranesi|Piranesi||Susanna Clarke|Fantasía|250|.665|#0b0808|#d58a52|s|leido|5|9 ago – 10 ago 2026
-dontletgo|Don't Let Go||Harlan Coben|Misterio|350|.655|#f2a92c|#9c1410|c|leido|4|5 ago – 9 ago 2026
+midnight|The Midnight Library||Matt Haig|Fantasía|300|.661|#1b233a|#f3dc7c|s|leido|4|2026-08-11/2026-08-15
+piranesi|Piranesi||Susanna Clarke|Fantasía|250|.665|#0b0808|#d58a52|s|leido|5|2026-08-09/2026-08-10
+dontletgo|Don't Let Go||Harlan Coben|Misterio|350|.655|#f2a92c|#9c1410|c|leido|4|2026-08-05/2026-08-09
 sense|The Sense of an Ending||Julian Barnes|Novela|160|.646|#f4f2d8|#2a1f2a|s|leido|3
-novoy|No voy a pedirle a nadie que me crea||Juan Pablo Villalobos|Novela|270|.636|#e4e4e7|#1f3f6b|s|leido|4|23 dic – 25 dic 2025
-hailmary|Project Hail Mary||Andy Weir|Ciencia ficción|480|.665|#0c0b08|#e3c352|g|leido|3|20 dic – 23 dic 2025
-housemaid|The Housemaid||Freida McFadden|Misterio|330|.646|#1739cc|#f8f25a|c|leido|4|18 dic – 20 dic 2025
+novoy|No voy a pedirle a nadie que me crea||Juan Pablo Villalobos|Novela|270|.636|#e4e4e7|#1f3f6b|s|leido|4|2025-12-23/2025-12-25
+hailmary|Project Hail Mary||Andy Weir|Ciencia ficción|480|.665|#0c0b08|#e3c352|g|leido|3|2025-12-20/2025-12-23
+housemaid|The Housemaid||Freida McFadden|Misterio|330|.646|#1739cc|#f8f25a|c|leido|4|2025-12-18/2025-12-20
 hugo|Victor Hugo habite chez moi||Myriam Louviot|Novela|80|.722|#cc2c2b|#ffffff|g|leido|0
 bornacrime|Born a Crime||Trevor Noah|No ficción|300|.661|#2f62a8|#ffd94a|c|leido|5
 kindworth|The Kind Worth Killing||Peter Swanson|Misterio|320|.655|#07090a|#5cb3dc|g|leido|5
 -hp2|Harry Potter and the Chamber of Secrets|Harry Potter · Chamber of Secrets|J. K. Rowling|Fantasía|350|.665|#7c2348|#f6d27a|s|leido|4
 `.trim().split('\n').map((l, n) => {
   const [id, t, s, a, g, p, r, c, i, f, st, nota = 0, fechas = ''] = l.split('|');
-  return { id: id.replace('-', ''), art: id[0] !== '-', t, s: s || t, a, g, p: +p, r: +r, c, i, f, st, r5: +nota, fechas, note: '', at: 0, n };
+  return { id: id.replace('-', ''), art: id[0] !== '-', t, s: s || t, a, g, p: +p, r: +r, c, i, f, st, r5: +nota, ini: fechas.split('/')[0], end: fechas.split('/')[1] || '', past: [], note: '', at: 0, n };
 });

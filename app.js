@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const FONT = { c: '500 1px Oswald', s: '600 1px Lora', g: '700 1px Archivo' };
-const SHELVES = [['leer', 'Por leer'], ['leyendo', 'Leyendo'], ['leido', 'Leídos']];
+const SHELVES = [['leer', 'Por leer'], ['leyendo', 'Leyendo'], ['leido', 'Leídos'], ['dejado', 'Abandonados']];
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 const big = matchMedia('(min-width:760px)');
 let genre = '', open = null, ready = false, store = null;
@@ -52,6 +52,7 @@ function place() {
     const s = shelf(k), row = $('.row', s), list = LIBROS.filter(b => b.st === k).sort((a, b) => b.at - a.at || a.n - b.n);
     list.forEach((b, i) => { if (row.children[i] !== b.el) row.insertBefore(b.el, row.children[i] || null); b.el.hidden = !seen(b); b.el.style.display = seen(b) ? '' : 'none'; });
     const n = list.filter(seen).length;
+    if (k === 'dejado') s.hidden = !list.length; // solo aparece si hay alguno
     $('sup', s).textContent = n;
     $('.empty', s)?.remove();
     if (!n) $('.scroll', s).insertAdjacentHTML('beforebegin', `<p class="empty">${genre ? 'Nada de este género aquí.' : k === 'leyendo' ? 'Toca un libro y márcalo como «Leyendo» para ponerlo aquí.' : 'Estantería vacía.'}</p>`);
@@ -112,7 +113,7 @@ function flow(change) {
 
 // ---- ficha
 function toggle(b) {
-  flush();
+  flush(); dating = null;
   flow(() => {
     if (open) { open.el.classList.remove('on'); open.el.setAttribute('aria-expanded', 'false'); }
     open = b;
@@ -122,33 +123,96 @@ function toggle(b) {
   if (!b) return;
   const p = document.createElement('div');
   p.className = 'panel';
-  p.innerHTML = `<hgroup><h3>${esc(b.t)}</h3><p>${esc(b.a)}</p><p>${esc(b.g)}${b.fechas ? ` · Leído ${esc(b.fechas)}` : ''}</p></hgroup><button class="x" aria-label="Cerrar">×</button>
-<div class="seg st">${SHELVES.map(([k, t]) => `<button data-k="${k}">${t.replace('Leídos', 'Leído')}</button>`).join('')}</div>
+  p.innerHTML = `<hgroup><h3>${esc(b.t)}</h3><p>${esc(b.a)}</p><p>${esc(b.g)}</p></hgroup><button class="x" aria-label="Cerrar">×</button>
+<div class="seg st">${SHELVES.map(([k, t]) => `<button data-k="${k}">${t.replace(/dos$/, 'do')}</button>`).join('')}</div>
 <div class="syn"></div>
 <div class="plan"></div>
-<div class="stars" role="group" aria-label="Tu valoración">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" aria-label="${n} de 5">★</button>`).join('')}</div>
+<div class="dates"></div>
+<div class="rate"><div class="stars" role="slider" tabindex="0" aria-label="Tu valoración" aria-valuemin="0" aria-valuemax="5">${['☆', '★'].map(x => `<div>${`<i>${x}</i>`.repeat(5)}</div>`).join('')}</div><output></output></div>
 <textarea id="nota" aria-label="Notas" placeholder="Notas sobre el libro" maxlength="5000"></textarea>${b.own ? '<div class="own"><button data-o="edit">Editar</button><button data-o="del">Eliminar</button></div>' : ''}`;
   $('.hold', shelf(b.st)).append(p);
   $('.x', p).onclick = () => { const e = b.el; toggle(null); e.focus({ preventScroll: true }); };
   p.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t || !ready) return;
-    if (t.dataset.k && t.dataset.k !== b.st) { flush(); b.st = t.dataset.k; b.at = Date.now(); save(b); place(); habit(); toggle(b); shelf(b.st).scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); }
+    if (t.dataset.k && t.dataset.k !== b.st) { flush(); move(b, t.dataset.k); b.at = Date.now(); save(b); place(); habit(); toggle(b); shelf(b.st).scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); }
     if (t.dataset.o === 'edit') { flush(); form(b); }
     if (t.dataset.o === 'del') { const o = t.parentNode; o.innerHTML = '<span>¿Eliminar este libro y sus notas?</span><button data-o="yes" class="bad">Sí, eliminar</button><button data-o="no">Cancelar</button>'; $('[data-o=no]', o).focus(); }
     if (t.dataset.o === 'no') toggle(b);
     if (t.dataset.o === 'yes') remove(b);
-    if (t.dataset.n) { b.r5 = b.r5 === +t.dataset.n ? 0 : +t.dataset.n; save(b); paint(); }
   });
+  rating($('.stars', p), b);
   $('textarea', p).oninput = e => { b.note = e.target.value; clearTimeout(timer); dirty = b; timer = setTimeout(flush, 800); };
   paint();
 }
 function paint() {
   const p = $('.panel'); if (!p) return;
   p.querySelectorAll('.st button').forEach(e => { e.setAttribute('aria-pressed', e.dataset.k === open.st); e.disabled = !ready; });
-  p.querySelectorAll('.stars button').forEach(e => { e.className = +e.dataset.n <= open.r5 ? 'y' : ''; e.textContent = e.className ? '★' : '☆'; e.setAttribute('aria-pressed', +e.dataset.n === open.r5); e.disabled = !ready; });
-  synUI(); planUI();
+  stars(open.r5); dates(); synUI(); planUI();
   const t = $('textarea', p); t.disabled = !ready;
   if (document.activeElement !== t) t.value = open.note;
+}
+
+// ---- valoración: se toca o se arrastra, de media en media estrella
+const num5 = n => n.toLocaleString('es');
+function stars(n) {
+  const e = $('.panel .stars'); if (!e) return;
+  e.lastChild.style.width = n * 20 + '%'; e.setAttribute('aria-valuenow', n); e.setAttribute('aria-valuetext', n ? `${num5(n)} de 5` : 'Sin valorar');
+  $('.rate output').textContent = n ? num5(n) : '';
+}
+function rating(e, b) {
+  let from = null, now = 0, moved = false;
+  const at = ev => { const q = e.getBoundingClientRect(); return Math.min(5, Math.max(0, Math.ceil((ev.clientX - q.left) / q.width * 10) / 2)); };
+  const set = n => { if (n !== b.r5) { b.r5 = n; save(b); } stars(n); };
+  e.onpointerdown = ev => { if (!ready || ev.button) return; from = ev.clientX; moved = false; e.setPointerCapture(ev.pointerId); stars(now = Math.max(.5, at(ev))); };
+  e.onpointermove = ev => { if (from === null) return; if (Math.abs(ev.clientX - from) > 6) moved = true; if (moved) stars(now = at(ev)); };
+  e.onpointerup = () => { if (from === null) return; from = null; set(!moved && now === b.r5 ? 0 : now); }; // tocar la misma nota la quita
+  e.onpointercancel = () => { from = null; stars(b.r5); };
+  e.onkeydown = ev => { const n = { ArrowRight: b.r5 + .5, ArrowUp: b.r5 + .5, ArrowLeft: b.r5 - .5, ArrowDown: b.r5 - .5, Home: 0, End: 5 }[ev.key]; if (n === undefined || !ready) return; ev.preventDefault(); set(Math.min(5, Math.max(0, n))); };
+}
+
+// ---- fechas: ini y end son las de la última lectura; past guarda las anteriores
+function move(b, st) {
+  const t = today(), was = b.st;
+  if (st === was) return;
+  const back = was === 'leer' && b.past.length && b.at && iso(new Date(b.at)) === t && st === 'leido'; // vuelve atrás el mismo día
+  const justBegun = was === 'leyendo' && b.ini === t && !LOG[t]?.[b.id];
+  if (back || justBegun && b.past.length && st !== 'dejado') { [b.ini, b.end] = b.past.at(-1); b.past = b.past.slice(0, -1); if (st === 'leer') close(); } // se tocó «Leyendo» sin querer
+  else if (st === 'leido' || st === 'dejado') { if (was !== 'leido' && was !== 'dejado') b.end = t; }
+  else if (was === 'leido' && b.end !== t) { close(); if (st === 'leyendo') b.ini = t; }
+  else { b.end = ''; if (st === 'leyendo') b.ini ||= t; else if (b.ini === t) b.ini = ''; }
+  b.st = st;
+  function close() { b.past = [...b.past, [b.ini, b.end]]; b.ini = b.end = ''; }
+}
+const short = d => nice(d, { day: 'numeric', month: 'short', year: 'numeric' });
+const period = ([a, z]) => a && z ? a === z ? short(z) : `${short(a)} – ${short(z)}` : z ? short(z) : a ? `desde el ${short(a)}` : 'sin fecha';
+let dating = null;
+function dates() {
+  const box = $('.panel .dates'), b = open; if (!box || !b) return;
+  if (dating !== b) dating = null;
+  if (dating && $('form', box) && box.contains(document.activeElement)) return; // no pisar lo que se está escribiendo
+  const done = b.st === 'leido' || b.st === 'dejado', word = b.st === 'dejado' ? 'Abandonado' : 'Terminado', off = ready ? '' : 'disabled';
+  if (b.st === 'leer') { dating = null; box.innerHTML = b.past.length ? `<p>Ya leído: ${b.past.map(period).join(' · ')}</p>` : ''; return; }
+  if (!dating) {
+    const len = b.ini && b.end ? span(b.ini, b.end) + 1 : 0;
+    const main = !done ? b.ini && `Empezado el ${short(b.ini)}` : b.end ? b.ini ? `${b.st === 'dejado' ? 'Abandonado' : 'Leído'}: ${period([b.ini, b.end])} · ${ds(len)}` : `${word} el ${short(b.end)}` : b.ini && `Empezado el ${short(b.ini)}`;
+    box.innerHTML = `<p><span>${main || 'Sin fechas'}</span><button class="lk" ${off}>${main ? 'Cambiar fechas' : 'Añadir fechas'}</button></p>${b.past.length ? `<p>Antes: ${b.past.map(period).join(' · ')}</p>` : ''}`;
+    $('button', box).onclick = () => { dating = b; dates(); };
+    return;
+  }
+  let past = [...b.past];
+  box.innerHTML = `<form class="pl two"><label>Empezado<input type="date" name="ini" max="${today()}" value="${b.ini}"></label>${done ? `<label>${word}<input type="date" name="end" max="${today()}" value="${b.end}"></label>` : ''}<div class="old"></div><p class="hint">Deja en blanco la que no recuerdes.</p><p class="err" role="alert"></p><div class="act"><button type="button" class="alt" data-x>Cancelar</button><button class="go">Guardar fechas</button></div></form>`;
+  const f = $('form', box), old = () => { $('.old', f).innerHTML = past.map((p, i) => `<p><span>Antes: ${period(p)}</span><button type="button" class="lk" data-i="${i}">Quitar</button></p>`).join(''); };
+  old();
+  $('.old', f).onclick = e => { const i = e.target.dataset.i; if (i) { past.splice(i, 1); old(); } };
+  const shut = () => { dating = null; document.activeElement.blur(); dates(); };
+  $('[data-x]', f).onclick = shut;
+  f.noValidate = true;
+  f.onsubmit = e => {
+    e.preventDefault(); const ini = f.elements.ini.value, end = done ? f.elements.end.value : '', t = today();
+    const err = ini > t || end > t ? 'La fecha no puede ser posterior a hoy.' : ini && end && ini > end ? 'La fecha de inicio es posterior a la del final.' : '';
+    if (err) { $('.err', f).textContent = err; return; }
+    Object.assign(b, { ini, end, past }); flush(); save(b); shut();
+  };
 }
 
 // ---- sinopsis: la escrita o encontrada para el libro o, si no, la de sinopsis.js
@@ -177,7 +241,7 @@ const say = t => $('#save').textContent = t;
 const queue = {};
 function flush() { clearTimeout(timer); if (dirty) { const b = dirty; dirty = null; save(b); } }
 const META = ['t', 'a', 'g', 'p', 'r', 'c', 'i', 'f', 'img', 'n'];
-const pack = b => ({ st: b.st, r5: b.r5, note: b.note, at: b.at, ...(b.tot && { tot: b.tot, pg: b.pg, fin: b.fin }), ...(b.sin && { sin: b.sin }), ...(b.own && Object.fromEntries(META.map(k => [k, b[k]]))) });
+const pack = b => ({ st: b.st, r5: b.r5, note: b.note, at: b.at, ini: b.ini, end: b.end, ...(b.past.length && { past: b.past }), ...(b.tot && { tot: b.tot, pg: b.pg, fin: b.fin }), ...(b.sin && { sin: b.sin }), ...(b.own && Object.fromEntries(META.map(k => [k, b[k]]))) });
 function save(b) {
   const v = pack(b);
   queue[b.id] = (queue[b.id] || Promise.resolve()).then(() => store.put(b.id, v)).then(() => say(store.label), () => say('No se ha podido guardar el último cambio. Puede que no quede espacio en el dispositivo.'));
@@ -185,15 +249,18 @@ function save(b) {
 function apply(id, v) {
   let b = LIBROS.find(x => x.id === id); if (!v || b && dirty === b) return;
   if (!b && !v.t) return;
-  if (!b) LIBROS.push(b = { id, own: true, fechas: '' });
+  if (!b) LIBROS.push(b = { id, own: true, ini: '', end: '', past: [] });
   if (b.own) {
     const m = { t: String(v.t), a: String(v.a || ''), g: String(v.g || 'Otros'), p: Math.min(1500, +v.p || 300), r: Math.min(1, Math.max(.45, +v.r || .65)), c: hex(v.c, '#444444'), i: hex(v.i, '#ffffff'), f: FONT[v.f] ? v.f : 's', img: /^data:image\//.test(v.img) || String(v.img).startsWith(OL) ? v.img : '', n: +v.n || 0 };
     const changed = !b.el || META.some(k => b[k] !== m[k]);
     Object.assign(b, m, { s: m.t });
     if (changed) build(b);
   }
+  const was = b.st, when = +v.at ? iso(new Date(+v.at)) : '', day = x => DAY.test(x) ? x : '';
   if (SHELVES.some(s => s[0] === v.st)) b.st = v.st;
-  b.r5 = +v.r5 || 0; b.note = String(v.note ?? ''); b.sin = String(v.sin ?? '').slice(0, 1500); b.at = +v.at || 0;
+  if (v.end !== undefined) { b.ini = day(v.ini); b.end = day(v.end); b.past = (Array.isArray(v.past) ? v.past : []).filter(Array.isArray).map(p => [day(p[0]), day(p[1])]); }
+  else if (!b.own && was !== b.st && when) { if (b.st === 'leido') b.end = when; else if (b.st === 'leyendo') b.ini = when; } // guardado antes de que hubiera fechas
+  b.r5 = Math.min(5, Math.max(0, Math.round(v.r5 * 2) / 2 || 0)); b.note = String(v.note ?? ''); b.sin = String(v.sin ?? '').slice(0, 1500); b.at = +v.at || 0;
   b.tot = Math.max(0, +v.tot || 0); b.pg = Math.min(b.tot, Math.max(0, +v.pg || 0)); b.fin = DAY.test(v.fin) ? v.fin : '';
 }
 const hex = (c, d) => /^#[0-9a-f]{6}$/i.test(c) ? c : d;
@@ -234,7 +301,7 @@ function planUI() {
   const box = $('.panel .plan'), b = open; if (!box || !b) return;
   if (box.contains(document.activeElement) && document.activeElement.matches('input')) return;
   if (setupFor !== b) { setup = false; setupFor = b; }
-  if (b.st === 'leido') return box.replaceChildren();
+  if (b.st === 'leido' || b.st === 'dejado') return box.replaceChildren();
   const off = ready ? '' : 'disabled';
   if (!setup && !(b.tot && b.st === 'leyendo')) { box.innerHTML = `<button class="alt" ${off}>Calcular cuánto leer al día</button>`; $('button', box).onclick = () => { setup = true; planUI(); }; return; }
   if (setup || !b.tot) {
@@ -251,7 +318,7 @@ ${b.tot ? '' : '<p class="hint">El número de páginas es aproximado: compruéba
       flush(); document.activeElement.blur();
       b.tot = num('tot'); b.pg = num('pg'); b.fin = plus(today(), num('dias') - 1); setup = false;
       if (LOG[today()]?.[b.id] > b.pg) { LOG[today()][b.id] = b.pg; tidy(today()); saveLog(); }
-      const moved = b.st !== 'leyendo'; if (moved) { b.st = 'leyendo'; b.at = Date.now(); }
+      const moved = b.st !== 'leyendo'; if (moved) { move(b, 'leyendo'); b.at = Date.now(); }
       save(b); habit();
       if (moved) { place(); toggle(b); shelf('leyendo').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); } else planUI();
     };
@@ -259,7 +326,7 @@ ${b.tot ? '' : '<p class="hint">El número de páginas es aproximado: compruéba
   }
   const q = plan(b), end = q.left <= 0;
   const head = end ? '¡Terminado!' : q.days < 1 ? 'La fecha ya ha pasado' : q.rest ? `Hoy: ${pgs(q.rest)}${q.done ? ' más' : ''}` : 'Meta de hoy cumplida';
-  const sub = end ? 'Márcalo como leído cuando quieras.' : q.days < 1 ? `Te quedan ${pgs(q.left)}. Cambia el plan para poner otra fecha.` : `${q.rest ? `Hasta la página ${b.pg + q.rest}. ` : ''}${pgs(q.goal)} al día para acabar el ${nice(b.fin)} (${q.days === 1 ? 'hoy' : `quedan ${ds(q.days)}`}).`;
+  const sub = end ? 'Márcalo como leído para guardar la fecha de hoy.' : q.days < 1 ? `Te quedan ${pgs(q.left)}. Cambia el plan para poner otra fecha.` : `${q.rest ? `Hasta la página ${b.pg + q.rest}. ` : ''}${pgs(q.goal)} al día para acabar el ${nice(b.fin)} (${q.days === 1 ? 'hoy' : `quedan ${ds(q.days)}`}).`;
   box.innerHTML = `<p class="big">${head}</p><p>${sub}</p><div class="bar" role="img" aria-label="Página ${b.pg} de ${b.tot}"><i style="width:${b.pg / b.tot * 100}%"></i></div>
 <form class="pl log"><label>Voy por la página (de ${b.tot})<input name="pg" id="lpg" type="number" inputmode="numeric" min="0" max="${b.tot}" required placeholder="${b.pg}"></label><button class="go" ${off}>Anotar</button><button type="button" class="alt" data-x ${off}>Cambiar plan</button></form>`;
   const f = $('form', box);
@@ -523,6 +590,8 @@ F.onsubmit = async e => {
   const b = editing, id = b?.id || 'mio-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), moved = !b || b.st !== draft.st;
   try {
     const v = { ...(b && pack(b)), st: draft.st, r5: b?.r5 || 0, note: b?.note || '', at: moved ? Date.now() : b.at, t, a: clean('a'), g, p: Math.max(1, Math.min(1500, +draft.p || 300)), r: draft.r, c: draft.c, i: draft.i, f: draft.f, img: draft.img, sin: clean('sin'), n: draft.n || 1 + Math.random() * 999 | 0 }, d = draft;
+    if (b) { const x = { id, at: b.at, st: b.st, ini: b.ini, end: b.end, past: b.past }; move(x, v.st); Object.assign(v, { ini: x.ini, end: x.end, past: x.past }); }
+    else { v.ini = v.st === 'leyendo' ? today() : ''; v.end = ''; }
     if (b) await queue[id];
     await store.put(id, v);
     apply(id, v); d.id = id; say(store.label);

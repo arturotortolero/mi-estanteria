@@ -57,9 +57,12 @@ main h2{font-size:18px;margin:22px 0 0;line-height:1.2}
 .panel hgroup{grid-column:1}.panel .x{grid-column:2;grid-row:1;height:44px;font-size:28px;line-height:1}
 .panel h3{margin:0;font-size:22px;line-height:1.15;letter-spacing:-.01em}.panel p{margin:3px 0 0;color:var(--mut);font-size:15px}
 .panel p.sin{color:var(--ink);margin:0;font-size:16px;line-height:1.5;max-width:65ch;white-space:pre-line}.syn:empty{display:none}
-.stars{display:flex;margin-left:-8px}.stars button{width:44px;height:44px;font-size:27px;line-height:1;color:var(--mut)}.stars .y{color:var(--acc)}
+.rate{display:flex;align-items:center;gap:12px}.rate output{font-size:20px;font-weight:600}
+.stars{position:relative;width:220px;margin-left:-8px;touch-action:pan-y;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.stars div{display:flex;color:var(--mut)}.stars div+div{position:absolute;inset:0 auto 0 0;width:0;overflow:hidden;color:var(--acc)}.stars i{flex:none;width:44px;font:27px/44px Archivo,system-ui,sans-serif;text-align:center;pointer-events:none}
+.st button{flex:1 1 auto;padding:0 6px}@media(max-width:359px){.st button{font-size:13px;padding:0 3px}}
+.dates:empty{display:none}.dates p{margin:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:14px}.lk{min-height:44px;color:var(--ink);font-weight:500;font-size:15px;text-decoration:underline;text-underline-offset:3px}form.pl.two{grid-template-columns:repeat(2,minmax(0,1fr))}.two .old{grid-column:1/-1}.old:empty,.err:empty{display:none!important}.panel p.err{color:var(--acc);font-weight:500}input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;text-align:left}
 textarea{width:100%;min-height:84px;padding:12px;border:0;border-radius:12px;background:var(--soft);resize:vertical;display:block}
-@media(min-width:760px){.panel{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 44px}.panel>*{grid-column:1}.panel .x{grid-column:3}.panel textarea{grid-column:2;grid-row:1/7;height:100%}}
+@media(min-width:760px){.panel{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 44px}.panel>*{grid-column:1}.panel .x{grid-column:3}.panel textarea{grid-column:2;grid-row:1/8;height:100%}}
 #add{position:fixed;z-index:5;right:max(20px,calc(50vw - 600px));bottom:calc(20px + env(safe-area-inset-bottom));min-height:52px;padding:0 22px 0 18px;border-radius:26px;background:var(--acc);color:light-dark(#fff,#1c0d08);font-weight:600;box-shadow:0 6px 18px #0005}#add:disabled{opacity:.5}body:has(.panel) #add{display:none}
 .own{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.own span{flex:1 1 200px}.own button,.alt{min-height:44px;padding:0 16px;border-radius:12px;background:var(--soft);font-weight:500}.own .bad{background:var(--acc);color:light-dark(#fff,#1c0d08)}
 dialog{width:min(560px,100%);max-width:none;max-height:100%;margin:auto;padding:0;border:0;border-radius:20px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0008}dialog::backdrop{background:#0009}
@@ -103,7 +106,7 @@ form.pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px
 <label class="w">Título<input id="ft" name="ft" required maxlength="200"></label>
 <p class="w hint" id="dup" role="status"></p>
 <label class="w">Autor<input id="fa" name="fa" maxlength="150"></label>
-<label>Estantería<select id="fst" name="fst"><option value="leer">Por leer</option><option value="leyendo">Leyendo</option><option value="leido">Leídos</option></select></label>
+<label>Estantería<select id="fst" name="fst"><option value="leer">Por leer</option><option value="leyendo">Leyendo</option><option value="leido">Leídos</option><option value="dejado">Abandonados</option></select></label>
 <label>Género<select id="fg" name="fg"></select></label>
 <label class="w" id="newg" hidden>Nombre del género<input id="fnew" name="fnew" maxlength="30"></label>
 <label>Páginas (opcional)<input id="fp" name="fp" type="number" inputmode="numeric" min="1" max="5000"></label>
@@ -112,7 +115,7 @@ form.pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px
 <p class="w hint" id="ferr" role="alert"></p>
 <div class="w act"><button type="button" class="alt" id="cancel">Cancelar</button><button id="ok">Guardar</button></div>
 </form></dialog>
-<script src="libros.js?v=2"></script>
+<script src="libros.js?v=3"></script>
 <script src="sinopsis.js?v=2"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body></html>
